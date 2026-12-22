@@ -1,17 +1,17 @@
 # Agenda-Comercial-IA
 
-Agenda que organiza productos comerciales utilizando la IA. La primera versión (v0.1) es una agenda manual de pedidos para una carnicería: prueba el proceso real antes de conectar voz e IA.
+Agenda que organiza productos comerciales utilizando la IA. La primera versión (v0.1.1) es una agenda manual de pedidos para una carnicería: prueba el proceso real antes de conectar voz e IA.
 
 ## Qué funciona
 
 - Alta manual, edición y borrado de pedidos con uno o varios productos.
 - Cliente, fecha de recogida, franja (mañana, tarde o **No se sabe**), cantidad, preparación y observaciones.
-- Agenda por día, pedidos agrupados por cliente, buscador, filtros por franja, avisos de pedidos atrasados y lista de productos pendientes de preparar.
-- Estados por preparar, preparado y entregado; historial de recogidas y búsqueda por cliente o producto.
+- Lista inicial de todos los pedidos pendientes, agrupados por fecha de recogida (más antiguos primero), buscador de cliente/producto y avisos de pedidos atrasados. No hay filtro diario ni botones duplicados de alta.
+- Alta con fecha de recogida explícita y estado pendiente; botón directo para marcar como entregado, historial de entregados y opción de volver a pendientes. Se conservan los estados previamente guardados.
 - Datos persistentes y compartidos entre dispositivos mediante SQLite. La interfaz se actualiza al volver a la pestaña y cada 30 segundos.
 - Contraseña compartida de acceso; sesiones de 12 horas con cookie HttpOnly. No se almacenan contraseñas ni tokens en el repositorio.
 
-Las cantidades se guardan como texto (por ejemplo, "medio kilo" o "3 unidades"); no se infieren ni suman automáticamente. Los clientes se agrupan por nombre, sin una ficha independiente todavía. La lista de preparación conserva cada cantidad y cliente para evitar sumar unidades incompatibles.
+Las cantidades se guardan como texto (por ejemplo, "medio kilo" o "3 unidades"); no se infieren ni suman automáticamente. Los pedidos muestran el nombre del cliente y sus cantidades y preparaciones originales; todavía no hay una ficha de cliente independiente.
 
 ## Arquitectura
 
@@ -102,6 +102,8 @@ Las rutas de pedidos requieren una sesión válida. Las rutas que escriben requi
 ```bash
 pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
+# Opcional: con Node.js instalado, prueba de lógica de la lista y formulario.
+node tests/test_frontend.cjs
 ```
 
 ## Siguientes etapas

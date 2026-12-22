@@ -2,7 +2,7 @@
 
 const $ = id => document.getElementById(id);
 const slotLabels = {morning: "Mañana", afternoon: "Tarde", unknown: "No se sabe"};
-const statusLabels = {pending: "Por preparar", prepared: "Preparado", delivered: "Entregado"};
+const statusLabels = {pending: "Pendiente", prepared: "Preparado", delivered: "Entregado"};
 const zone = "Europe/Madrid";
 const isoFormatter = new Intl.DateTimeFormat("en-CA", {timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit"});
 const dateFormatter = new Intl.DateTimeFormat("es-ES", {weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC"});
@@ -17,8 +17,7 @@ const shiftDate = (iso, amount) => {
   return date.toISOString().slice(0, 10);
 };
 const normalize = text => text.trim().toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-const clientKey = text => text.trim().replace(/\s+/g, " ").toLocaleLowerCase("es");
-const state = {orders: [], view: "agenda", date: todayISO(), filter: "all", search: "", editingId: null, authenticated: false};
+const state = {orders: [], view: "pending", search: "", editingId: null, authenticated: false, loaded: false, loadError: ""};
 let toastTimer;
 let loadSequence = 0;
 let mutating = false;
@@ -66,9 +65,13 @@ function showLogin(message = "") {
   state.authenticated = false;
   loadSequence++;
   state.orders = [];
+  state.view = "pending";
+  state.search = "";
+  state.loaded = false;
+  state.loadError = "";
+  $("search").value = "";
   if ($("order-dialog").open) $("order-dialog").close();
   $("orders").replaceChildren();
-  $("prep-list").replaceChildren();
   $("known-clients").replaceChildren();
   $("order-form").reset();
   $("items").replaceChildren();
@@ -95,9 +98,14 @@ async function reload() {
     const orders = await api("/api/orders");
     if (sequence !== loadSequence || !state.authenticated) return;
     state.orders = orders;
+    state.loaded = true;
+    state.loadError = "";
     render();
   } catch (error) {
-    if (state.authenticated && sequence === loadSequence) notify(error.message, true);
+    if (state.authenticated && sequence === loadSequence) {
+      state.loadError = error.message;
+      render();
+    }
   }
 }
 
@@ -112,156 +120,94 @@ function notify(message, failure = false) {
 
 function setView(view) {
   state.view = view;
-  state.filter = "all";
   state.search = "";
   $("search").value = "";
   render();
 }
 
-function selectDate(date) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parseDate(date).getTime())) return;
-  state.date = date;
-  state.view = "agenda";
-  state.filter = "all";
-  render();
-}
-
-function renderDate() {
-  const date = parseDate(state.date);
-  const parts = Object.fromEntries(dateFormatter.formatToParts(date).map(p => [p.type, p.value]));
-  $("date-day").textContent = parts.day;
-  $("date-weekday").textContent = parts.weekday;
-  $("date-month").textContent = parts.month;
-  $("date-year").textContent = parts.year;
-  const today = todayISO();
-  $("relative-day").textContent = state.date === today ? "Hoy" : state.date === shiftDate(today, 1) ? "Mañana" :
-    state.date === shiftDate(today, -1) ? "Ayer" : state.date < today ? "Fecha pasada" : "Próxima recogida";
-  $("select-date").value = state.date;
-}
-
 function render() {
   if (!state.authenticated) return;
-  const agenda = state.view === "agenda";
-  $("date-section").hidden = !agenda;
-  $("filter-row").hidden = !agenda;
-  $("prep-panel").hidden = !agenda;
-  $("content-layout").classList.toggle("full", !agenda);
+  const history = state.view === "history";
   document.querySelectorAll("[data-view]").forEach(node => {
     node.classList.toggle("active", node.dataset.view === state.view);
     node.setAttribute("aria-current", node.dataset.view === state.view ? "page" : "false");
   });
-  document.querySelectorAll("[data-filter]").forEach(node => {
-    node.classList.toggle("active", node.dataset.filter === state.filter);
-    node.setAttribute("aria-pressed", String(node.dataset.filter === state.filter));
-  });
-
-  const dayOrders = state.orders.filter(o => o.pickup_date === state.date);
+  const today = todayISO();
   const outstanding = state.orders.filter(o => o.status !== "delivered");
-  const overdue = outstanding.filter(o => o.pickup_date < todayISO());
-  $("nav-count").textContent = outstanding.length;
-  $("pending-count").textContent = dayOrders.filter(o => o.status === "pending").length;
-  $("prepared-count").textContent = dayOrders.filter(o => o.status === "prepared").length;
-  $("delivered-count").textContent = dayOrders.filter(o => o.status === "delivered").length;
-  renderDate();
-  renderPrep(dayOrders);
+  const overdue = outstanding.filter(o => o.pickup_date < today);
+  $("nav-count").textContent = state.loaded ? outstanding.length : "—";
+  $("page-title").textContent = history ? "Pedidos entregados" : "Pedidos pendientes";
 
   const notice = $("notice");
-  notice.hidden = !overdue.length || state.view === "history";
-  notice.replaceChildren();
-  if (!notice.hidden) {
-    notice.append(document.createTextNode(overdue.length === 1 ? "Hay un pedido de una fecha anterior sin entregar. " :
-      "Hay " + overdue.length + " pedidos de fechas anteriores sin entregar. "));
-    if (state.view !== "upcoming") notice.append(button("Ver pendientes", "", () => setView("upcoming")));
-  }
+  notice.hidden = !overdue.length || history;
+  notice.textContent = overdue.length === 1 ? "1 pedido sin entregar de una fecha anterior." :
+    overdue.length + " pedidos sin entregar de fechas anteriores.";
 
-  let rows;
-  if (agenda) {
-    $("page-title").textContent = "Agenda de recogidas";
-    $("page-description").textContent = "Organiza lo que hay que preparar y entregar.";
-    $("list-title").textContent = "Pedidos del día";
-    rows = dayOrders.filter(o => state.filter === "all" || o.slot === state.filter);
-  } else if (state.view === "upcoming") {
-    $("page-title").textContent = "Pedidos pendientes";
-    $("page-description").textContent = "Todos los pedidos que aún no se han entregado.";
-    $("list-title").textContent = "Próximas recogidas";
-    rows = outstanding;
-  } else {
-    $("page-title").textContent = "Historial de pedidos";
-    $("page-description").textContent = "Consulta las recogidas realizadas y busca por cliente.";
-    $("list-title").textContent = "Pedidos entregados";
-    rows = state.orders.filter(o => o.status === "delivered").sort((a, b) => b.pickup_date.localeCompare(a.pickup_date));
+  const loadError = $("load-error");
+  loadError.hidden = !state.loadError;
+  loadError.replaceChildren();
+  if (state.loadError) {
+    loadError.append(document.createTextNode("No se pudo actualizar la lista. " + state.loadError + " "),
+      button("Reintentar", "", reload));
   }
-  const query = normalize(state.search);
-  if (query) rows = rows.filter(o => normalize([o.client, ...o.items.map(i => i.product)].join(" ")).includes(query));
-  $("list-caption").textContent = rows.length + (rows.length === 1 ? " pedido" : " pedidos");
-  renderOrders(rows);
-}
-
-function renderPrep(dayOrders) {
-  const container = $("prep-list");
-  container.replaceChildren();
-  const products = new Map();
-  for (const order of dayOrders.filter(o => o.status === "pending")) {
-    for (const item of order.items) {
-      const key = clientKey(item.product);
-      if (!products.has(key)) products.set(key, {name: item.product, entries: []});
-      products.get(key).entries.push({quantity: item.quantity, client: order.client, preparation: item.preparation, slot: order.slot});
-    }
-  }
-  if (!products.size) {
-    container.append(el("p", "muted prep-empty", "No hay productos pendientes de preparar."));
+  if (!state.loaded) {
+    $("list-caption").textContent = state.loadError ? "No se han podido consultar los pedidos." : "Cargando pedidos…";
+    $("orders").replaceChildren();
     return;
   }
-  for (const product of products.values()) {
-    const group = el("div", "prep-item");
-    group.append(el("strong", "", product.name));
-    for (const entry of product.entries) {
-      const text = entry.quantity + " · " + entry.client + " · " + slotLabels[entry.slot] +
-        (entry.preparation ? " · " + entry.preparation : "");
-      group.append(el("div", "prep-detail", text));
-    }
-    container.append(group);
-  }
+
+  let rows = history ? state.orders.filter(o => o.status === "delivered") : outstanding;
+  const slotOrder = {morning: 0, afternoon: 1, unknown: 2};
+  rows = rows.slice().sort((a,b) => (history ? b.pickup_date.localeCompare(a.pickup_date) : a.pickup_date.localeCompare(b.pickup_date)) ||
+    slotOrder[a.slot] - slotOrder[b.slot] || a.id - b.id);
+  const query = normalize(state.search);
+  if (query) rows = rows.filter(o => normalize([o.client, ...o.items.map(i => i.product)].join(" ")).includes(query));
+  $("list-caption").textContent = query ? rows.length + " de " + (history ? state.orders.length - outstanding.length : outstanding.length) + " pedidos" :
+    rows.length + (rows.length === 1 ? " pedido" : " pedidos");
+  renderOrders(rows, history, today);
 }
 
-function renderOrders(rows) {
+function dateHeading(date, count, history, today) {
+  const relative = date === today ? "Hoy" : date === shiftDate(today, 1) ? "Mañana" :
+    (!history && date < today) ? "Fecha pasada" : "";
+  const heading = el("div", "date-group-header" + (!history && date < today ? " overdue" : ""));
+  const dateInfo = el("div", "date-group-info");
+  const time = el("time", "date-heading", dateFormatter.format(parseDate(date)));
+  time.dateTime = date;
+  dateInfo.append(time);
+  if (relative) dateInfo.append(el("span", "relative-date", relative));
+  heading.append(dateInfo, el("span", "date-group-count", count + (count === 1 ? " pedido" : " pedidos")));
+  return heading;
+}
+
+function renderOrders(rows, history, today) {
   const container = $("orders");
   container.replaceChildren();
   if (!rows.length) {
     const empty = el("div", "empty");
-    empty.append(el("div", "empty-symbol", "▦"));
-    let title = "No hay pedidos para esta fecha", description = "Cuando añadas un pedido, aparecerá aquí.";
-    if (state.search || state.filter !== "all") {
-      title = "No hay coincidencias"; description = "Prueba con otro cliente, producto o franja.";
-    } else if (state.view === "upcoming") {
-      title = "No hay pedidos pendientes"; description = "Las nuevas recogidas aparecerán en esta lista.";
-    } else if (state.view === "history") {
-      title = "Aún no hay pedidos entregados"; description = "Los pedidos aparecerán aquí al marcarlos como entregados.";
+    empty.append(el("div", "empty-symbol", "✓"));
+    let title = history ? "Aún no hay pedidos entregados" : "No hay pedidos pendientes";
+    let description = history ? "Los pedidos aparecerán aquí al marcarlos como entregados." :
+      "Los nuevos pedidos se mostrarán aquí, ordenados por fecha de recogida.";
+    if (state.search) {
+      title = "No hay coincidencias";
+      description = "Prueba con otro cliente o producto.";
     }
     empty.append(el("h3", "", title), el("p", "muted", description));
-    if (state.view !== "history" && !state.search && state.filter === "all") empty.append(button("+ Nuevo pedido", "primary", () => openOrder()));
     container.append(empty);
     return;
   }
+
   const groups = new Map();
   for (const order of rows) {
-    if (!groups.has(order.pickup_date)) groups.set(order.pickup_date, new Map());
-    const clients = groups.get(order.pickup_date);
-    const key = clientKey(order.client);
-    if (!clients.has(key)) clients.set(key, []);
-    clients.get(key).push(order);
+    if (!groups.has(order.pickup_date)) groups.set(order.pickup_date, []);
+    groups.get(order.pickup_date).push(order);
   }
-  for (const [date, clients] of groups) {
-    if (state.view !== "agenda") {
-      const heading = el("h3", "date-heading", dateFormatter.format(parseDate(date)));
-      container.append(heading);
-    }
-    for (const orders of clients.values()) {
-      const heading = el("h3", "client-heading", orders[0].client);
-      if (orders.length > 1) heading.append(el("span", "", orders.length + " pedidos"));
-      container.append(heading);
-      for (const order of orders) container.append(orderCard(order));
-    }
+  for (const [date, orders] of groups) {
+    const group = el("section", "date-group");
+    group.append(dateHeading(date, orders.length, history, today));
+    for (const order of orders) group.append(orderCard(order));
+    container.append(group);
   }
 }
 
@@ -269,7 +215,12 @@ function orderCard(order) {
   const card = el("article", "order-card");
   card.dataset.orderId = order.id;
   const top = el("div", "order-top");
-  top.append(el("span", "order-slot", "Recogida · " + slotLabels[order.slot]), el("span", "status " + order.status, statusLabels[order.status]));
+  const identity = el("div", "order-identity");
+  identity.append(el("h3", "client-name", order.client),
+    el("span", "order-slot", "Recogida: " + slotLabels[order.slot]));
+  top.append(identity);
+  if (order.status === "delivered") top.append(el("span", "status delivered", statusLabels.delivered));
+  else if (order.status === "prepared") top.append(el("span", "status prepared", statusLabels.prepared));
   card.append(top);
   const products = el("div", "products");
   for (const item of order.items) {
@@ -285,8 +236,8 @@ function orderCard(order) {
   const actions = el("div", "order-actions");
   actions.append(button("Editar", "action-link", () => openOrder(order)),
     button("Borrar", "action-link action-delete", () => deleteOrder(order)));
-  if (order.status === "pending") actions.append(button("Marcar preparado", "secondary small action-next", () => updateStatus(order, "prepared")));
-  if (order.status === "prepared") actions.append(button("Marcar entregado", "primary small action-next", () => updateStatus(order, "delivered")));
+  if (order.status !== "delivered") actions.append(button("Marcar entregado", "primary small action-next", () => updateStatus(order, "delivered")));
+  else actions.append(button("Volver a pendientes", "secondary small action-next", () => updateStatus(order, "pending")));
   card.append(actions);
   return card;
 }
@@ -297,7 +248,7 @@ async function updateStatus(order, status) {
   try {
     await api("/api/orders/" + order.id + "/status", "PATCH", {status});
     await reload();
-    notify("Pedido actualizado.");
+    notify(status === "delivered" ? "Pedido entregado. Puedes consultarlo en el historial." : "Pedido devuelto a pendientes.");
   } catch (error) { notify(error.message, true); } finally { mutating = false; }
 }
 
@@ -356,7 +307,7 @@ function openOrder(order = null) {
   $("dialog-title").textContent = order ? "Editar pedido" : "Nuevo pedido";
   $("save-order").textContent = order ? "Guardar cambios" : "Guardar pedido";
   $("client").value = order?.client || "";
-  $("pickup-date").value = order?.pickup_date || (state.view === "agenda" ? state.date : todayISO());
+  $("pickup-date").value = order?.pickup_date || "";
   $("slot").value = order?.slot || "unknown";
   $("status").value = order?.status || "pending";
   $("notes").value = order?.notes || "";
@@ -394,11 +345,10 @@ $("order-form").addEventListener("submit", async event => {
   try {
     await api(editing ? "/api/orders/" + editing : "/api/orders", editing ? "PUT" : "POST", data);
     $("order-dialog").close();
-    state.search = "";
-    $("search").value = "";
-    selectDate(data.pickup_date);
+    setView(data.status === "delivered" ? "history" : "pending");
     await reload();
-    notify(editing ? "Cambios guardados." : "Pedido guardado.");
+    const dateText = dateFormatter.format(parseDate(data.pickup_date));
+    notify((editing ? "Cambios guardados. Recogida: " : "Pedido guardado para el ") + dateText + " · " + slotLabels[data.slot] + ".");
   } catch (error) {
     $("form-error").textContent = error.message;
   } finally { mutating = false; $("save-order").disabled = false; }
@@ -420,13 +370,8 @@ $("logout").addEventListener("click", async () => {
   try { await api("/api/logout", "POST", undefined, true); showLogin(); }
   catch (error) { notify(error.message, true); }
 });
-$("brand-home").addEventListener("click", event => { event.preventDefault(); setView("agenda"); });
+$("brand-home").addEventListener("click", event => { event.preventDefault(); setView("pending"); });
 document.querySelectorAll("[data-view]").forEach(node => node.addEventListener("click", () => setView(node.dataset.view)));
-document.querySelectorAll("[data-filter]").forEach(node => node.addEventListener("click", () => { state.filter = node.dataset.filter; render(); }));
-$("prev-day").addEventListener("click", () => selectDate(shiftDate(state.date, -1)));
-$("next-day").addEventListener("click", () => selectDate(shiftDate(state.date, 1)));
-$("today").addEventListener("click", () => selectDate(todayISO()));
-$("select-date").addEventListener("change", event => selectDate(event.target.value));
 $("search").addEventListener("input", event => { state.search = event.target.value; render(); });
 $("new-order").addEventListener("click", () => openOrder());
 $("close-dialog").addEventListener("click", () => $("order-dialog").close());

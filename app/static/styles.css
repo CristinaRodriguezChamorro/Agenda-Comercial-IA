@@ -211,3 +211,32 @@ label { display:block; font-size:13px; color:#544b48; font-weight:650; margin-bo
   .date-controls { flex-shrink:0; }
   .date-input { width:119px; }
 }
+
+/* V0.1.1: una lista de recogidas sin filtro oculto por fecha. */
+.list-toolbar { margin-bottom:22px; align-items:center; }
+.order-count { font-size:15px; font-weight:650; }
+.date-group { margin:0 0 28px; }
+.date-group-header { background:var(--accent); color:#fff; border-radius:14px; padding:16px 21px; margin:0 0 12px; display:flex; align-items:center; justify-content:space-between; gap:14px; }
+.date-group-header.overdue { background:#814b24; }
+.date-group-info { display:flex; flex-direction:column; align-items:flex-start; gap:6px; min-width:0; }
+.date-group-header .date-heading { color:inherit; font-size:26px; font-weight:750; line-height:1.2; margin:0; padding:0; border-radius:0; background:none; text-transform:none; letter-spacing:-.025em; }
+.date-group-info .date-heading::first-letter { text-transform:uppercase; }
+.relative-date { color:white; background:#ffffff22; border:1px solid #ffffff50; padding:3px 9px; border-radius:6px; font-size:12px; font-weight:700; }
+.date-group-count { font-size:13px; font-weight:700; color:#fff; padding:6px 10px; white-space:nowrap; border-radius:8px; background:#ffffff20; }
+.client-name { font-size:18px; font-weight:750; margin-bottom:5px; }
+.order-identity { min-width:0; overflow-wrap:anywhere; }
+.orders-section .order-card { padding:18px 22px; margin-bottom:10px; }
+.orders-section .order-top { align-items:flex-start; }
+.orders-section .order-slot { font-size:14px; }
+.orders-section .product-row { gap:16px; }
+.orders-section .product-quantity { min-width:72px; }
+.orders-section .order-actions .primary { min-height:40px; }
+.load-error { background:#fae3e3; border-color:#e4b7b7; color:#963333; }
+@media (max-width:760px) {
+  .list-toolbar { flex-direction:column; align-items:stretch; gap:8px; }
+  .date-group-header { padding:16px; }
+  .date-group-header .date-heading { font-size:21px; }
+  .date-group-count { font-size:12px; padding:5px 8px; }
+  .orders-section .order-card { padding:16px; }
+  .orders-section .order-actions .primary { min-height:44px; }
+}
