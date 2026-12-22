@@ -4,18 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#762d3d">
-  <title>Agenda · Carnicería AI</title>
-  <link rel="stylesheet" href="/static/styles.css?v=0.1.1">
-  <script src="/static/app.js?v=0.1.1" defer></script>
+  <title>Agenda · Carnicería Maribel</title>
+  <link rel="stylesheet" href="/static/styles.css?v=0.1.2-maribel">
+  <script src="/static/app.js?v=0.1.2-maribel" defer></script>
 </head>
 <body>
   <main id="login-view" class="login-view" hidden>
     <section class="login-card">
       <div class="brand-mark">C</div>
-      <h1>Carnicería <span>AI</span></h1>
+      <h1>Carnicería <span>Maribel</span></h1>
       <p class="muted">Accede a tu agenda de pedidos.</p>
       <form id="login-form">
-        <label for="password">Contraseña de la carnicería</label>
+        <label for="password">Contraseña de Carnicería Maribel</label>
         <input id="password" type="password" autocomplete="current-password" maxlength="1024" required placeholder="Introduce la contraseña">
         <button class="primary wide" type="submit">Entrar en la agenda</button>
         <p id="login-error" class="error" role="alert"></p>
@@ -27,7 +27,7 @@
     <aside class="sidebar">
       <a class="brand" href="#" id="brand-home">
         <span class="brand-mark">C</span>
-        <span><strong>Carnicería <em>AI</em></strong><small>Agenda de pedidos</small></span>
+        <span><strong>Carnicería <em>Maribel</em></strong><small>Agenda de pedidos</small></span>
       </a>
       <nav class="navigation" aria-label="Secciones">
         <button data-view="pending" class="nav-button active"><span class="nav-icon" aria-hidden="true">◷</span> Pendientes <span id="nav-count" class="nav-count">0</span></button>
@@ -61,7 +61,7 @@
         <datalist id="known-clients"></datalist>
         <div class="form-grid">
           <div><label for="pickup-date">Fecha de recogida</label><input type="date" id="pickup-date" required></div>
-          <div><label for="slot">Franja de recogida</label><select id="slot"><option value="unknown">No se sabe</option><option value="morning">Mañana</option><option value="afternoon">Tarde</option></select></div>
+          <div><label for="slot">Franja de recogida</label><select id="slot"><option value="unknown">No se sabe</option><option value="morning">Por la mañana</option><option value="afternoon">Por la tarde</option></select></div>
         </div>
         <div class="form-subhead"><h3>Productos</h3><button type="button" id="add-item" class="secondary small">+ Añadir producto</button></div>
         <div id="items"></div>

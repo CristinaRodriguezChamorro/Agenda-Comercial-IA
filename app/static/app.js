@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = id => document.getElementById(id);
-const slotLabels = {morning: "Mañana", afternoon: "Tarde", unknown: "No se sabe"};
+const slotLabels = {morning: "Por la mañana", afternoon: "Por la tarde", unknown: "No se sabe"};
 const statusLabels = {pending: "Pendiente", prepared: "Preparado", delivered: "Entregado"};
 const zone = "Europe/Madrid";
 const isoFormatter = new Intl.DateTimeFormat("en-CA", {timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit"});
@@ -133,7 +133,7 @@ function render() {
     node.setAttribute("aria-current", node.dataset.view === state.view ? "page" : "false");
   });
   const today = todayISO();
-  const outstanding = state.orders.filter(o => o.status !== "delivered");
+  const outstanding = state.orders.filter(o => o.status === "pending" || o.status === "prepared");
   const overdue = outstanding.filter(o => o.pickup_date < today);
   $("nav-count").textContent = state.loaded ? outstanding.length : "—";
   $("page-title").textContent = history ? "Pedidos entregados" : "Pedidos pendientes";
@@ -168,15 +168,18 @@ function render() {
 }
 
 function dateHeading(date, count, history, today) {
-  const relative = date === today ? "Hoy" : date === shiftDate(today, 1) ? "Mañana" :
-    (!history && date < today) ? "Fecha pasada" : "";
-  const heading = el("div", "date-group-header" + (!history && date < today ? " overdue" : ""));
+  // El histórico conserva la fecha original, nunca muestra avisos ni urgencia.
+  const relative = history ? "" : date === today ? "Hoy" :
+    date === shiftDate(today, 1) ? "Mañana" : date < today ? "Fecha pasada" : "";
+  const heading = el("div", "date-group-header" +
+    (history ? " history" : date < today ? " overdue" : ""));
   const dateInfo = el("div", "date-group-info");
   const time = el("time", "date-heading", dateFormatter.format(parseDate(date)));
   time.dateTime = date;
   dateInfo.append(time);
   if (relative) dateInfo.append(el("span", "relative-date", relative));
-  heading.append(dateInfo, el("span", "date-group-count", count + (count === 1 ? " pedido" : " pedidos")));
+  const label = history ? (count === 1 ? " entregado" : " entregados") : (count === 1 ? " pendiente" : " pendientes");
+  heading.append(dateInfo, el("span", "date-group-count", count + label));
   return heading;
 }
 
@@ -217,7 +220,7 @@ function orderCard(order) {
   const top = el("div", "order-top");
   const identity = el("div", "order-identity");
   identity.append(el("h3", "client-name", order.client),
-    el("span", "order-slot", "Recogida: " + slotLabels[order.slot]));
+    el("span", "order-slot", "Franja de recogida: " + slotLabels[order.slot]));
   top.append(identity);
   if (order.status === "delivered") top.append(el("span", "status delivered", statusLabels.delivered));
   else if (order.status === "prepared") top.append(el("span", "status prepared", statusLabels.prepared));
@@ -246,7 +249,13 @@ async function updateStatus(order, status) {
   if (mutating) return;
   mutating = true;
   try {
-    await api("/api/orders/" + order.id + "/status", "PATCH", {status});
+    const updated = await api("/api/orders/" + order.id + "/status", "PATCH", {status});
+    // El servidor ya ha confirmado la escritura. Actualizar ahora evita que
+    // un GET lento o fallido deje visible un aviso de un pedido entregado.
+    if (!state.authenticated) return;
+    loadSequence++;
+    state.orders = state.orders.map(existing => existing.id === updated.id ? updated : existing);
+    render();
     await reload();
     notify(status === "delivered" ? "Pedido entregado. Puedes consultarlo en el historial." : "Pedido devuelto a pendientes.");
   } catch (error) { notify(error.message, true); } finally { mutating = false; }
@@ -257,6 +266,10 @@ async function deleteOrder(order) {
   mutating = true;
   try {
     await api("/api/orders/" + order.id, "DELETE");
+    if (!state.authenticated) return;
+    loadSequence++;
+    state.orders = state.orders.filter(existing => existing.id !== order.id);
+    render();
     await reload();
     notify("Pedido borrado.");
   } catch (error) { notify(error.message, true); } finally { mutating = false; }

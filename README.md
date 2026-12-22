@@ -1,6 +1,6 @@
 # Agenda-Comercial-IA
 
-Agenda que organiza productos comerciales utilizando la IA. La primera versión (v0.1.1) es una agenda manual de pedidos para una carnicería: prueba el proceso real antes de conectar voz e IA.
+Agenda que organiza productos comerciales utilizando la IA. La primera versión (v0.1.2) es una agenda manual de pedidos para una carnicería: prueba el proceso real antes de conectar voz e IA.
 
 ## Qué funciona
 
@@ -8,6 +8,8 @@ Agenda que organiza productos comerciales utilizando la IA. La primera versión 
 - Cliente, fecha de recogida, franja (mañana, tarde o **No se sabe**), cantidad, preparación y observaciones.
 - Lista inicial de todos los pedidos pendientes, agrupados por fecha de recogida (más antiguos primero), buscador de cliente/producto y avisos de pedidos atrasados. No hay filtro diario ni botones duplicados de alta.
 - Alta con fecha de recogida explícita y estado pendiente; botón directo para marcar como entregado, historial de entregados y opción de volver a pendientes. Se conservan los estados previamente guardados.
+- Avisos de hoy, mañana y fechas atrasadas solo para pendientes. Tras confirmar una entrega o borrado, se actualizan de inmediato la lista y los contadores; el historial no muestra avisos.
+- En pantallas pequeñas, fecha y franja de recogida se muestran en filas separadas para evitar solapamientos.
 - Datos persistentes y compartidos entre dispositivos mediante SQLite. La interfaz se actualiza al volver a la pestaña y cada 30 segundos.
 - Contraseña compartida de acceso; sesiones de 12 horas con cookie HttpOnly. No se almacenan contraseñas ni tokens en el repositorio.
 

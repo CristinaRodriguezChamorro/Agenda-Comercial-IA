@@ -240,3 +240,19 @@ label { display:block; font-size:13px; color:#544b48; font-weight:650; margin-bo
   .orders-section .order-card { padding:16px; }
   .orders-section .order-actions .primary { min-height:44px; }
 }
+
+/* V0.1.2: el histórico no utiliza el color de los avisos pendientes. */
+.date-group-header.history { background:var(--green-bg); color:var(--green); border:1px solid #d5e5d9; }
+.date-group-header.history .date-group-count { background:#fff; color:var(--green); }
+/* Evitar que el ancho intrínseco del selector de fecha invada la franja. */
+.form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.form-grid > div { min-width:0; }
+.form-grid input,.form-grid select { min-width:0; max-width:100%; width:100%; }
+@media (max-width:600px) {
+  .form-grid { grid-template-columns:minmax(0,1fr); gap:16px; }
+  .form-grid input,.form-grid select { min-height:48px; font-size:16px; }
+}
+
+/* La marca completa cabe en el lateral sin desbordar en pantallas estrechas. */
+.brand > span:last-child { min-width:0; }
+.brand strong { white-space:normal; }

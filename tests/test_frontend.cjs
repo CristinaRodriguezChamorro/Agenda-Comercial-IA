@@ -38,6 +38,9 @@ const document = {
 };
 assert.equal((html.match(/<button[^>]+id="new-order"/g) || []).length, 1);
 assert.ok(!html.includes("Pedidos del día"));
+assert.ok(html.includes("<title>Agenda · Carnicería Maribel</title>"));
+assert.ok(html.includes("Carnicería <span>Maribel</span>"));
+assert.ok(html.includes("Carnicería <em>Maribel</em>"));
 const context = vm.createContext({document, console, Intl, Date, setTimeout: () => 1,
   clearTimeout() {}, setInterval() {}, fetch: () => new Promise(() => {}), confirm: () => true});
 vm.runInContext(fs.readFileSync(path.join(root,"app.js"),"utf8"), context);
@@ -74,3 +77,63 @@ vm.runInContext('state.loaded=false; state.loadError="Error de prueba"; render()
 assert.equal(nodes["load-error"].hidden,false);
 assert.equal(nodes.orders.children.length,0);
 console.log("Frontend: lista de pendientes, orden por fecha, historial, búsqueda, formulario y errores verificados.");
+
+// Regression: tomorrow is an active reminder only for an outstanding order.
+(async () => {
+  const tomorrow = vm.runInContext("shiftDate(todayISO(), 1)",context);
+  const today = vm.runInContext("todayISO()",context);
+  const original = {...sample[0], pickup_date: tomorrow, status: "pending"};
+  const alreadyDelivered = {...sample[2], pickup_date: today, status: "delivered"};
+  const anotherDeliveredTomorrow = {...sample[2], id:4, pickup_date: tomorrow, status: "delivered"};
+  context.regressionOrders = [original, alreadyDelivered, anotherDeliveredTomorrow];
+  vm.runInContext('state.loaded=true; state.loadError=""; state.orders=regressionOrders; setView("pending")',context);
+  assert.equal(nodes["nav-count"].textContent, 1);
+  assert.equal(all(nodes.orders,n => n.className === "relative-date")[0].textContent,"Mañana");
+  assert.equal(all(nodes.orders,n => n.className === "order-slot")[0].textContent,"Franja de recogida: Por la mañana");
+  const delivered = {...original, status:"delivered"};
+  // Confirmed PATCH, followed by a network failure when refreshing the whole list.
+  context.fetch = async (url, options) => {
+    if (options.method === "PATCH") {
+      assert.equal(url,"/api/orders/1/status");
+      assert.deepEqual(JSON.parse(options.body),{status:"delivered"});
+      return {ok:true,status:200,json:async()=>delivered};
+    }
+    throw new Error("Refresh failed");
+  };
+  await vm.runInContext('updateStatus(regressionOrders[0],"delivered")',context);
+  assert.equal(nodes["nav-count"].textContent,0);
+  assert.equal(all(nodes.orders,n => n.className === "relative-date").length,0);
+  assert.equal(all(nodes.orders,n => n.textContent === "No hay pedidos pendientes").length,1);
+  assert.equal(nodes.notice.hidden,true);
+  assert.equal(nodes["load-error"].hidden,false);
+
+  vm.runInContext('setView("history")',context);
+  assert.equal(all(nodes.orders,n => n.className === "status delivered").length,3);
+  assert.equal(all(nodes.orders,n => n.className === "relative-date").length,0);
+  assert.ok(all(nodes.orders,n => n.className === "date-group-header history").length >= 1);
+  assert.equal(all(nodes.orders,n => n.className === "date-group-count").map(n=>n.textContent).sort().join(","),"1 entregado,2 entregados");
+
+  // Return to pending and refresh with the server's confirmed state.
+  context.fetch = async(url, options) => options.method === "PATCH"
+    ? {ok:true,status:200,json:async()=>original}
+    : {ok:true,status:200,json:async()=>[original,alreadyDelivered,anotherDeliveredTomorrow]};
+  await vm.runInContext('updateStatus(state.orders.find(o=>o.id===1),"pending")',context);
+  vm.runInContext('setView("pending")',context);
+  assert.equal(nodes["nav-count"].textContent,1);
+  assert.equal(all(nodes.orders,n=>n.className === "relative-date")[0].textContent,"Mañana");
+
+  // An unsuccessful write must not disappear from the list.
+  context.fetch = async() => ({ok:false,status:500,json:async()=>({detail:"Error"})});
+  await vm.runInContext('updateStatus(state.orders.find(o=>o.id===1),"delivered")',context);
+  assert.equal(nodes["nav-count"].textContent,1);
+
+  // Confirmed DELETE removes the reminder, also when the following GET fails.
+  context.fetch = async (url, options) => {
+    if(options.method === "DELETE") return {ok:true,status:204};
+    throw new Error("Refresh failed");
+  };
+  await vm.runInContext('deleteOrder(state.orders.find(o=>o.id===1))',context);
+  assert.equal(nodes["nav-count"].textContent,0);
+  assert.equal(all(nodes.orders,n => n.className === "relative-date").length,0);
+  console.log("Regresión: entrega, historial sin avisos, vuelta a pendientes, error de escritura y borrado verificados.");
+})().catch(error => { console.error(error); process.exitCode = 1; });
