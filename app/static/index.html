@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#762d3d">
+  <title>Agenda · Carnicería AI</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <main id="login-view" class="login-view" hidden>
+    <section class="login-card">
+      <div class="brand-mark">C</div>
+      <h1>Carnicería <span>AI</span></h1>
+      <p class="muted">Accede a tu agenda de pedidos.</p>
+      <form id="login-form">
+        <label for="password">Contraseña de la carnicería</label>
+        <input id="password" type="password" autocomplete="current-password" maxlength="1024" required placeholder="Introduce la contraseña">
+        <button class="primary wide" type="submit">Entrar en la agenda</button>
+        <p id="login-error" class="error" role="alert"></p>
+      </form>
+    </section>
+  </main>
+  <div id="loading" class="loading" role="status">Cargando agenda…</div>
+  <div id="workspace" class="workspace" hidden>
+    <aside class="sidebar">
+      <a class="brand" href="#" id="brand-home">
+        <span class="brand-mark">C</span>
+        <span><strong>Carnicería <em>AI</em></strong><small>Agenda de pedidos</small></span>
+      </a>
+      <nav class="navigation" aria-label="Secciones">
+        <button data-view="agenda" class="nav-button active"><span class="nav-icon" aria-hidden="true">▦</span> Agenda</button>
+        <button data-view="upcoming" class="nav-button"><span class="nav-icon" aria-hidden="true">◷</span> Pendientes <span id="nav-count" class="nav-count">0</span></button>
+        <button data-view="history" class="nav-button"><span class="nav-icon" aria-hidden="true">✓</span> Historial</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <button id="logout" class="nav-button logout"><span class="nav-icon" aria-hidden="true">↪</span> Cerrar sesión</button>
+      </div>
+    </aside>
+    <main class="main-content">
+      <header class="page-header">
+        <div><h1 id="page-title">Agenda de recogidas</h1><p id="page-description" class="muted">Organiza lo que hay que preparar y entregar.</p></div>
+        <button id="new-order" class="primary new-order"><span aria-hidden="true" class="plus">+</span> Nuevo pedido</button>
+      </header>
+      <section id="date-section" class="date-section">
+        <div class="date-panel">
+          <div class="date-main">
+            <span id="date-day" class="date-number">—</span>
+            <div class="date-word"><span id="date-weekday" class="date-weekday">—</span><strong id="date-month">—</strong><span id="date-year">—</span></div>
+          </div>
+          <div class="date-controls">
+            <span id="relative-day" class="date-tag">Hoy</span>
+            <div class="day-buttons">
+              <button id="prev-day" class="date-button" title="Día anterior" aria-label="Día anterior">‹</button>
+              <button id="today" class="date-button">Hoy</button>
+              <button id="next-day" class="date-button" title="Día siguiente" aria-label="Día siguiente">›</button>
+            </div>
+            <label class="sr-only" for="select-date">Elegir fecha de recogida</label>
+            <input id="select-date" class="date-input" type="date">
+          </div>
+        </div>
+        <div class="metrics">
+          <div class="metric"><span class="metric-label">Por preparar</span><strong id="pending-count">0</strong><span class="metric-detail">Pedidos de este día</span></div>
+          <div class="metric"><span class="metric-label">Preparados</span><strong id="prepared-count">0</strong><span class="metric-detail">Listos para recoger</span></div>
+          <div class="metric"><span class="metric-label">Entregados</span><strong id="delivered-count">0</strong><span class="metric-detail">Recogidas realizadas</span></div>
+        </div>
+      </section>
+      <div id="notice" class="notice" hidden></div>
+      <div class="content-layout" id="content-layout">
+        <section class="orders-section" aria-labelledby="list-title">
+          <div class="section-header"><div><h2 id="list-title">Pedidos del día</h2><p id="list-caption" class="muted"></p></div><div class="search"><label class="sr-only" for="search">Buscar cliente o producto</label><input id="search" type="search" placeholder="Buscar cliente o producto"></div></div>
+          <div id="filter-row" class="filters">
+            <button data-filter="all" class="filter active">Todos</button>
+            <button data-filter="morning" class="filter">Mañana</button>
+            <button data-filter="afternoon" class="filter">Tarde</button>
+            <button data-filter="unknown" class="filter">No se sabe</button>
+          </div>
+          <div id="orders" aria-live="polite"></div>
+        </section>
+        <aside id="prep-panel" class="prep-panel">
+          <div class="prep-header"><span class="prep-mark" aria-hidden="true">✓</span><div><h2>Por preparar</h2><p class="muted">Productos pendientes del día</p></div></div>
+          <div id="prep-list"></div>
+        </aside>
+      </div>
+    </main>
+  </div>
+  <dialog id="order-dialog">
+    <form id="order-form">
+      <div class="dialog-header"><div><h2 id="dialog-title">Nuevo pedido</h2><p class="muted">Introduce los datos tal y como te los han pedido.</p></div><button id="close-dialog" type="button" class="icon-button" aria-label="Cerrar">×</button></div>
+      <div class="dialog-body">
+        <label for="client">Nombre del cliente</label><input id="client" required maxlength="160" placeholder="Ej. María García" autocomplete="off" list="known-clients">
+        <datalist id="known-clients"></datalist>
+        <div class="form-grid">
+          <div><label for="pickup-date">Fecha de recogida</label><input type="date" id="pickup-date" required></div>
+          <div><label for="slot">Franja de recogida</label><select id="slot"><option value="unknown">No se sabe</option><option value="morning">Mañana</option><option value="afternoon">Tarde</option></select></div>
+        </div>
+        <div class="form-subhead"><h3>Productos</h3><button type="button" id="add-item" class="secondary small">+ Añadir producto</button></div>
+        <div id="items"></div>
+        <label for="notes">Observaciones (opcionales)</label><textarea id="notes" rows="2" maxlength="500" placeholder="Indicaciones del cliente"></textarea>
+        <label for="status">Estado</label><select id="status"><option value="pending">Por preparar</option><option value="prepared">Preparado</option><option value="delivered">Entregado</option></select>
+        <p id="form-error" class="error" role="alert"></p>
+      </div>
+      <footer class="dialog-footer"><button id="cancel-dialog" type="button" class="secondary">Cancelar</button><button type="submit" class="primary" id="save-order">Guardar pedido</button></footer>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
